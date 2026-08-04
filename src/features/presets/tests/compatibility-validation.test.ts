@@ -114,6 +114,32 @@ describe('validateInspectionForPreset', () => {
     expect(validation.warnings.some((warning) => warning.message.includes('320kbps'))).toBe(true);
   });
 
+  it.each([
+    ['aiff', 'pcm_s16be'],
+    ['wav', 'pcm_s16le'],
+    ['mp3', 'mp3'],
+  ] as const)(
+    'checks an existing %s source for compatibility beyond its file format',
+    (container, codec) => {
+      const preset = builtInPresets.find((candidate) => candidate.targetContainer === container);
+      const nonPreferredSampleRate = createSampleRateHz(48000);
+      if (preset === undefined || !nonPreferredSampleRate.ok) throw new Error('Invalid fixture.');
+
+      const validation = validateInspectionForPreset(
+        inspection({
+          codec,
+          container,
+          sampleRateHz: nonPreferredSampleRate.value,
+        }),
+        preset,
+      );
+
+      expect(validation.warnings).toContainEqual(
+        expect.objectContaining({ type: 'non_preferred_sample_rate' }),
+      );
+    },
+  );
+
   it('warns when essential metadata is unavailable', () => {
     const validation = validateInspectionForPreset(inspection(), getDefaultPreset());
     expect(validation.warnings).toContainEqual(

@@ -12,7 +12,8 @@ export function buildFfmpegArgs(
   inputName: string,
   outputName: string,
 ): FfmpegArgPlan {
-  const args = ['-i', inputName, ...streamSelectionArgs(preset)];
+  const workspaceInputName = distinctWorkspaceInputName(inputName, outputName);
+  const args = ['-i', workspaceInputName, ...streamSelectionArgs(preset)];
 
   if (preset.sampleRateHz !== undefined) {
     args.push('-ar', String(preset.sampleRateHz));
@@ -30,11 +31,21 @@ export function buildFfmpegArgs(
   args.push(outputName);
 
   return {
-    inputName,
+    inputName: workspaceInputName,
     outputName,
     args,
     mimeType: mimeTypeForPreset(preset),
   };
+}
+
+function distinctWorkspaceInputName(inputName: string, outputName: string): string {
+  if (inputName !== outputName) return inputName;
+
+  const lastDot = inputName.lastIndexOf('.');
+  const baseName = lastDot > 0 ? inputName.slice(0, lastDot) : inputName;
+  const extension = lastDot > 0 ? inputName.slice(lastDot) : '';
+
+  return `${baseName}.transformer-input${extension}`;
 }
 
 function streamSelectionArgs(preset: ConversionPreset): readonly string[] {

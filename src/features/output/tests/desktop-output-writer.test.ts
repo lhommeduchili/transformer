@@ -16,6 +16,7 @@ describe('desktop output writer', () => {
       transformerDesktop: {
         chooseDirectory: () =>
           Promise.resolve({ status: 'selected', token: 'opaque-token', displayName: 'DJ USB' }),
+        checkDirectory: () => Promise.resolve({ status: 'available' }),
         writeFile,
       } satisfies DesktopOutputApi,
     });
@@ -48,6 +49,7 @@ describe('desktop output writer', () => {
     vi.stubGlobal('window', {
       transformerDesktop: {
         chooseDirectory: () => Promise.resolve(selections.shift()!),
+        checkDirectory: () => Promise.resolve({ status: 'available' }),
         writeFile: () => Promise.resolve({ outputName: 'Track.aiff' }),
       } satisfies DesktopOutputApi,
     });
@@ -58,5 +60,25 @@ describe('desktop output writer', () => {
       destination: { type: 'directory', name: 'DJ USB' },
     });
     expect(writer.destination).toEqual({ type: 'directory', name: 'DJ USB' });
+  });
+
+  it('invalidates a desktop directory that was moved before the next conversion', async () => {
+    vi.stubGlobal('window', {
+      transformerDesktop: {
+        chooseDirectory: () =>
+          Promise.resolve({ status: 'selected', token: 'opaque-token', displayName: 'DJ USB' }),
+        checkDirectory: () => Promise.resolve({ status: 'unavailable' }),
+        writeFile: () => Promise.resolve({ outputName: 'Track.aiff' }),
+      } satisfies DesktopOutputApi,
+    });
+
+    const writer = createDesktopOutputWriter();
+    await writer.chooseDestination();
+
+    await expect(writer.checkDestination()).resolves.toEqual({
+      status: 'unavailable',
+      reason: 'not_found',
+    });
+    expect(writer.destination).toEqual({ type: 'directory', name: 'No folder selected' });
   });
 });

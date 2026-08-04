@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { nextOutputCandidate, parseDesktopWriteRequest, resolvePackagedAsset } from './security';
+import {
+  nextOutputCandidate,
+  parseDesktopDirectoryRequest,
+  parseDesktopWriteRequest,
+  resolvePackagedAsset,
+} from './security';
 
 describe('desktop security boundaries', () => {
   it('resolves only assets contained by the packaged web root', () => {
@@ -25,6 +30,18 @@ describe('desktop security boundaries', () => {
         parseDesktopWriteRequest({ token: 'opaque-token', fileName, data: new ArrayBuffer(1) }),
       ).toThrow('Invalid output request.');
     }
+  });
+
+  it('validates output directory availability requests at the IPC boundary', () => {
+    expect(parseDesktopDirectoryRequest({ token: 'opaque-token' })).toEqual({
+      token: 'opaque-token',
+    });
+    expect(() => parseDesktopDirectoryRequest({ token: '' })).toThrow(
+      'Invalid output directory request.',
+    );
+    expect(() => parseDesktopDirectoryRequest('opaque-token')).toThrow(
+      'Invalid output directory request.',
+    );
   });
 
   it('adds conflict suffixes before the file extension', () => {

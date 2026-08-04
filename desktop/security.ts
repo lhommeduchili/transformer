@@ -26,6 +26,19 @@ export function parseDesktopWriteRequest(request: unknown): {
   return { token, fileName, data: new Uint8Array(data) };
 }
 
+export function parseDesktopDirectoryRequest(request: unknown): { readonly token: string } {
+  if (typeof request !== 'object' || request === null) {
+    throw new Error('Invalid output directory request.');
+  }
+
+  const token = (request as Record<string, unknown>).token;
+  if (typeof token !== 'string' || token.length === 0) {
+    throw new Error('Invalid output directory request.');
+  }
+
+  return { token };
+}
+
 export function nextOutputCandidate(requestedName: string, suffix: number): string {
   const extension = extname(requestedName);
   const baseName =

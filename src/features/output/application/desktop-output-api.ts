@@ -1,5 +1,6 @@
 export const desktopOutputChannels = {
   chooseDirectory: 'desktop-output:choose-directory',
+  checkDirectory: 'desktop-output:check-directory',
   writeFile: 'desktop-output:write-file',
 } as const;
 
@@ -13,6 +14,9 @@ export type DesktopDirectorySelection =
 
 export type DesktopOutputApi = {
   readonly chooseDirectory: () => Promise<DesktopDirectorySelection>;
+  readonly checkDirectory: (request: {
+    readonly token: string;
+  }) => Promise<{ readonly status: 'available' | 'unavailable' }>;
   readonly writeFile: (request: {
     readonly token: string;
     readonly fileName: string;

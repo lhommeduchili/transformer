@@ -126,6 +126,7 @@ describe('conversion output queue executor', () => {
     };
     const writer: OutputWriterPort = {
       destination: { type: 'download_fallback', name: 'Browser downloads' },
+      checkDestination: () => Promise.resolve({ status: 'available' }),
       chooseDestination: () =>
         Promise.resolve({ destination: { type: 'download_fallback', name: 'Browser downloads' } }),
       writeFile: (file) =>
@@ -168,6 +169,7 @@ describe('conversion output queue executor', () => {
     };
     const writer: OutputWriterPort = {
       destination: { type: 'download_fallback', name: 'Browser downloads' },
+      checkDestination: () => Promise.resolve({ status: 'available' }),
       chooseDestination: () =>
         Promise.resolve({ destination: { type: 'download_fallback', name: 'Browser downloads' } }),
       writeFile: () =>
@@ -236,6 +238,7 @@ describe('conversion output queue executor', () => {
     };
     const writer: OutputWriterPort = {
       destination: { type: 'download_fallback', name: 'Browser downloads' },
+      checkDestination: () => Promise.resolve({ status: 'available' }),
       chooseDestination: () =>
         Promise.resolve({ destination: { type: 'download_fallback', name: 'Browser downloads' } }),
       writeFile: (file) =>
@@ -310,6 +313,7 @@ describe('conversion output queue executor', () => {
     };
     const writer: OutputWriterPort = {
       destination: { type: 'download_fallback', name: 'Browser downloads' },
+      checkDestination: () => Promise.resolve({ status: 'available' }),
       chooseDestination: () =>
         Promise.resolve({ destination: { type: 'download_fallback', name: 'Browser downloads' } }),
       writeFile: (file) =>
@@ -391,6 +395,7 @@ describe('conversion output queue executor', () => {
     };
     const writer: OutputWriterPort = {
       destination: { type: 'download_fallback', name: 'Browser downloads' },
+      checkDestination: () => Promise.resolve({ status: 'available' }),
       chooseDestination: () =>
         Promise.resolve({ destination: { type: 'download_fallback', name: 'Browser downloads' } }),
       writeFile: (file) =>
@@ -440,6 +445,7 @@ describe('conversion output queue executor', () => {
     };
     const writer: OutputWriterPort = {
       destination: { type: 'download_fallback', name: 'Browser downloads' },
+      checkDestination: () => Promise.resolve({ status: 'available' }),
       chooseDestination: () =>
         Promise.resolve({ destination: { type: 'download_fallback', name: 'Browser downloads' } }),
       writeFile: () => Promise.reject(new Error('should not write')),

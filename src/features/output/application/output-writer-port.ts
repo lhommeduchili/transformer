@@ -1,4 +1,5 @@
 import type {
+  OutputDestinationAvailability,
   OutputDestination,
   OutputDestinationSelection,
   OutputFile,
@@ -7,6 +8,7 @@ import type {
 
 export type OutputWriterPort = {
   readonly destination: OutputDestination;
+  readonly checkDestination: () => Promise<OutputDestinationAvailability>;
   readonly chooseDestination: () => Promise<OutputDestinationSelection>;
   readonly writeFile: (file: OutputFile) => Promise<OutputWriteResult>;
 };

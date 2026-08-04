@@ -67,6 +67,30 @@ describe('file system access output writer', () => {
     ).rejects.toThrow('Permission expired.');
   });
 
+  it('invalidates a selected directory that was moved before the next conversion', async () => {
+    const directoryHandle = {
+      name: 'Moved DJ USB',
+      queryPermission: () => Promise.resolve('granted' as PermissionState),
+      values: () => ({
+        next: () => Promise.reject(new DOMException('Folder not found.', 'NotFoundError')),
+      }),
+      getFileHandle: vi.fn(),
+    };
+
+    vi.stubGlobal('window', {
+      showDirectoryPicker: () => Promise.resolve(directoryHandle),
+    });
+
+    const writer = createFileSystemAccessOutputWriter();
+    await writer.chooseDestination();
+
+    await expect(writer.checkDestination()).resolves.toEqual({
+      status: 'unavailable',
+      reason: 'not_found',
+    });
+    expect(writer.destination).toEqual({ type: 'directory', name: 'No folder selected' });
+  });
+
   it('finishes a write against the directory selected when the write began', async () => {
     let resolveLookup!: () => void;
     const lookupPending = new Promise<void>((resolve) => {

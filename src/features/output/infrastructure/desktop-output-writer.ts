@@ -1,3 +1,4 @@
+import type { DesktopOutputApi } from '../application/desktop-output-api';
 import type { OutputWriterPort } from '../application/output-writer-port';
 
 export function supportsDesktopOutput(): boolean {
@@ -17,6 +18,20 @@ export function createDesktopOutputWriter(): OutputWriterPort {
       return selectedDirectory === undefined
         ? ({ type: 'directory', name: 'No folder selected' } as const)
         : ({ type: 'directory', name: selectedDirectory.displayName } as const);
+    },
+    checkDestination: async () => {
+      const directory = selectedDirectory;
+      if (directory === undefined) {
+        return { status: 'unavailable', reason: 'not_selected' } as const;
+      }
+
+      const availability = await api.checkDirectory({ token: directory.token });
+      if (availability.status === 'unavailable' && selectedDirectory === directory) {
+        selectedDirectory = undefined;
+        return { status: 'unavailable', reason: 'not_found' } as const;
+      }
+
+      return { status: 'available' } as const;
     },
     chooseDestination: async () => {
       const selection = await api.chooseDirectory();
@@ -39,11 +54,17 @@ export function createDesktopOutputWriter(): OutputWriterPort {
         throw new Error('Choose an output folder before writing files.');
       }
 
-      const result = await api.writeFile({
-        token: directory.token,
-        fileName: file.name,
-        data: arrayBufferForDesktop(file.data),
-      });
+      let result: Awaited<ReturnType<DesktopOutputApi['writeFile']>>;
+      try {
+        result = await api.writeFile({
+          token: directory.token,
+          fileName: file.name,
+          data: arrayBufferForDesktop(file.data),
+        });
+      } catch (error) {
+        if (selectedDirectory === directory) selectedDirectory = undefined;
+        throw error;
+      }
 
       return {
         outputName: result.outputName,

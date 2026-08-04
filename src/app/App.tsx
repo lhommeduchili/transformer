@@ -12,6 +12,7 @@ import { InspectionSummary } from '../features/inspection/ui/InspectionSummary';
 import { MetadataAuditPanel } from '../features/inspection/ui/MetadataAuditPanel';
 import { MetadataIssuesPanel } from '../features/inspection/ui/MetadataIssuesPanel';
 import type { OutputDestination } from '../features/output/domain/output-destination';
+import { prepareOutputDestination } from '../features/output/application/prepare-output-destination';
 import { OutputDestinationPanel } from '../features/output/ui/OutputDestinationPanel';
 import {
   getAvailablePresets,
@@ -20,6 +21,7 @@ import {
 import { previewFilenamesForPreset } from '../features/presets/application/preview-output-filenames';
 import { validateAssetsForPreset } from '../features/presets/application/validate-assets-for-preset';
 import type { ConversionPreset } from '../features/presets/domain/conversion-preset';
+import type { OutputFilenamePreview as OutputFilenamePreviewValue } from '../features/presets/domain/output-filename-preview';
 import { CompatibilitySummary } from '../features/presets/ui/CompatibilitySummary';
 import { OutputFilenamePreview } from '../features/presets/ui/OutputFilenamePreview';
 import { PresetSelector } from '../features/presets/ui/PresetSelector';
@@ -152,16 +154,38 @@ export function App({ services = defaultServices }: { readonly services?: Compos
   }
 
   function configureRealExecutor(preset: ConversionPreset): boolean {
-    if (outputDestination.type === 'directory' && outputDestination.name === 'No folder selected') {
+    const currentDestination = services.outputWriter.destination;
+    if (
+      currentDestination.type === 'directory' &&
+      currentDestination.name === 'No folder selected'
+    ) {
       setOutputError('choose an output folder before creating the conversion queue.');
       return false;
     }
 
     const configured = services.configureRealExecutor(preset);
     if (configured) {
-      setQueueDestination(outputDestination);
+      setQueueDestination(currentDestination);
     }
     return configured;
+  }
+
+  async function handlePlanQueue(
+    previews: readonly OutputFilenamePreviewValue[],
+    preset: ConversionPreset,
+  ) {
+    const preparedDestination = await prepareOutputDestination(services.outputWriter);
+    setOutputDestination(services.outputWriter.destination);
+
+    if (!preparedDestination.ok) {
+      setOutputError(preparedDestination.error.message);
+      return;
+    }
+
+    setOutputError(undefined);
+    if (configureRealExecutor(preset)) {
+      planQueue(previews, preset);
+    }
   }
 
   function handleExportReportJson() {
@@ -224,9 +248,7 @@ export function App({ services = defaultServices }: { readonly services?: Compos
               queue={queue}
               error={queueError}
               onPlanQueue={(previews, preset) => {
-                if (configureRealExecutor(preset)) {
-                  planQueue(previews, preset);
-                }
+                void handlePlanQueue(previews, preset);
               }}
               onStartQueue={startQueue}
               onPauseQueue={pauseQueue}

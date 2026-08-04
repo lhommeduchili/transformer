@@ -1,4 +1,5 @@
 export type {
+  OutputDestinationAvailability,
   OutputDestination,
   OutputDestinationSelection,
   OutputFile,

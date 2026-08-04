@@ -1,4 +1,5 @@
 import type {
+  OutputDestinationAvailability,
   OutputDestinationSelection,
   OutputFile,
   OutputWriteResult,
@@ -11,6 +12,8 @@ type FileSystemAccessWindow = Window & {
 
 type FileSystemDirectoryHandle = {
   readonly name: string;
+  readonly queryPermission?: (options: { readonly mode: 'readwrite' }) => Promise<PermissionState>;
+  readonly values?: () => AsyncIterator<unknown>;
   readonly getFileHandle: (
     name: string,
     options?: { readonly create?: boolean },
@@ -40,6 +43,19 @@ export function createFileSystemAccessOutputWriter(): OutputWriterPort {
         ? ({ type: 'directory', name: 'No folder selected' } as const)
         : ({ type: 'directory', name: directoryHandle.name } as const);
     },
+    checkDestination: async (): Promise<OutputDestinationAvailability> => {
+      const targetDirectory = directoryHandle;
+      if (targetDirectory === undefined) {
+        return { status: 'unavailable', reason: 'not_selected' };
+      }
+
+      const availability = await checkDirectoryAvailability(targetDirectory);
+      if (availability.status === 'unavailable') {
+        directoryHandle = undefined;
+      }
+
+      return availability;
+    },
     chooseDestination: async (): Promise<OutputDestinationSelection> => {
       const picker = (window as FileSystemAccessWindow).showDirectoryPicker;
 
@@ -60,21 +76,51 @@ export function createFileSystemAccessOutputWriter(): OutputWriterPort {
 
       const writtenNames = writtenNamesByDirectory.get(targetDirectory) ?? new Set<string>();
       writtenNamesByDirectory.set(targetDirectory, writtenNames);
-      const outputName = await nextAvailableDirectoryFilename(
-        targetDirectory,
-        file.name,
-        writtenNames,
-      );
-      const fileHandle = await targetDirectory.getFileHandle(outputName, { create: true });
-      const writable = await fileHandle.createWritable();
+      try {
+        const outputName = await nextAvailableDirectoryFilename(
+          targetDirectory,
+          file.name,
+          writtenNames,
+        );
+        const fileHandle = await targetDirectory.getFileHandle(outputName, { create: true });
+        const writable = await fileHandle.createWritable();
 
-      await writable.write(new Blob([arrayBufferForBlob(file.data)], { type: file.mimeType }));
-      await writable.close();
-      writtenNames.add(outputName);
+        await writable.write(new Blob([arrayBufferForBlob(file.data)], { type: file.mimeType }));
+        await writable.close();
+        writtenNames.add(outputName);
 
-      return { outputName, destination: { type: 'directory', name: targetDirectory.name } };
+        return { outputName, destination: { type: 'directory', name: targetDirectory.name } };
+      } catch (error) {
+        if (isUnavailableDirectoryError(error) && directoryHandle === targetDirectory) {
+          directoryHandle = undefined;
+        }
+        throw error;
+      }
     },
   };
+}
+
+async function checkDirectoryAvailability(
+  directoryHandle: FileSystemDirectoryHandle,
+): Promise<OutputDestinationAvailability> {
+  try {
+    const permission = await directoryHandle.queryPermission?.({ mode: 'readwrite' });
+    if (permission === 'denied') {
+      return { status: 'unavailable', reason: 'permission_denied' };
+    }
+    if (permission === 'prompt') {
+      return { status: 'unavailable', reason: 'permission_denied' };
+    }
+
+    // Enumerating one entry verifies the handle itself without creating a probe file.
+    await directoryHandle.values?.().next();
+    return { status: 'available' };
+  } catch (error) {
+    return {
+      status: 'unavailable',
+      reason: isNotFoundError(error) ? 'not_found' : 'unknown',
+    };
+  }
 }
 
 async function nextAvailableDirectoryFilename(
@@ -116,6 +162,12 @@ function isNotFoundError(error: unknown): boolean {
   return (
     typeof error === 'object' && error !== null && 'name' in error && error.name === 'NotFoundError'
   );
+}
+
+function isUnavailableDirectoryError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null || !('name' in error)) return false;
+
+  return ['NotFoundError', 'NotAllowedError', 'SecurityError'].includes(String(error.name));
 }
 
 function arrayBufferForBlob(data: Uint8Array): ArrayBuffer {

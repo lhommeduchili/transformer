@@ -10,6 +10,7 @@ export function createBrowserDownloadOutputWriter(): OutputWriterPort {
 
   return {
     destination,
+    checkDestination: () => Promise.resolve({ status: 'available' }),
     chooseDestination: (): Promise<OutputDestinationSelection> => Promise.resolve({ destination }),
     writeFile: (file: OutputFile): Promise<OutputWriteResult> => {
       const url = URL.createObjectURL(

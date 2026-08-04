@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
+import { stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -16,7 +16,12 @@ import {
 import squirrelStartup from 'electron-squirrel-startup';
 
 import { desktopOutputChannels } from '../src/features/output/application/desktop-output-api';
-import { nextOutputCandidate, parseDesktopWriteRequest, resolvePackagedAsset } from './security';
+import {
+  nextOutputCandidate,
+  parseDesktopDirectoryRequest,
+  parseDesktopWriteRequest,
+  resolvePackagedAsset,
+} from './security';
 
 const appHost = 'app';
 const appOrigin = `transformer://${appHost}`;
@@ -156,6 +161,23 @@ function registerDesktopOutputHandlers() {
       throw new Error('The selected output folder is no longer available.');
 
     return writeWithoutOverwrite(directoryPath, parsed.fileName, parsed.data);
+  });
+
+  ipcMain.handle(desktopOutputChannels.checkDirectory, async (event, request: unknown) => {
+    assertTrustedSender(event.senderFrame?.url);
+    const parsed = parseDesktopDirectoryRequest(request);
+    const directoryPath = selectedDirectories.get(parsed.token);
+    if (directoryPath === undefined) return { status: 'unavailable' } as const;
+
+    try {
+      const directoryStats = await stat(directoryPath);
+      if (directoryStats.isDirectory()) return { status: 'available' } as const;
+    } catch {
+      // The stale opaque token is removed below without exposing its local path.
+    }
+
+    selectedDirectories.delete(parsed.token);
+    return { status: 'unavailable' } as const;
   });
 }
 

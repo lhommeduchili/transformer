@@ -49,4 +49,25 @@ describe('buildFfmpegArgs', () => {
     expect(plan.args).toContain('0');
     expect(plan.mimeType).toBe('audio/mpeg');
   });
+
+  it.each([
+    ['aiff', 'audio/aiff'],
+    ['mp3', 'audio/mpeg'],
+    ['wav', 'audio/wav'],
+  ] as const)(
+    'uses a distinct FFmpeg source name when converting an existing %s file in place',
+    (container, mimeType) => {
+      const preset = builtInPresets.find((candidate) => candidate.targetContainer === container);
+      if (preset === undefined) throw new Error(`Missing ${container} preset.`);
+      const fileName = `Track.${container}`;
+
+      const plan = buildFfmpegArgs(preset, fileName, fileName);
+
+      expect(plan.inputName).toBe(`Track.transformer-input.${container}`);
+      expect(plan.inputName).not.toBe(plan.outputName);
+      expect(plan.args.slice(0, 2)).toEqual(['-i', plan.inputName]);
+      expect(plan.args.at(-1)).toBe(fileName);
+      expect(plan.mimeType).toBe(mimeType);
+    },
+  );
 });

@@ -21,6 +21,8 @@ Electron serves packaged renderer assets through the secure, standard `transform
 
 Desktop releases are built separately on macOS and Windows. Beta macOS artifacts are signed with the local self-signed code-signing identity `transformer self-sign`. They are not notarized and are not trusted by Gatekeeper on other Macs. Public production releases require Apple Developer ID signing and notarization. Windows beta artifacts remain unsigned until a trusted Windows signing identity is available.
 
+The macOS curl installer uses the published beta DMGs and requires their architecture-specific SHA-256 checksums. It pins a tested release tag because GitHub's latest-release URL omits prereleases. The installer copies the app without changing system trust settings or overwriting an existing installation.
+
 ## Alternatives Considered
 
 - Raw `file://` distribution: rejected because workers and WebAssembly are not reliably supported and the protocol has unnecessary filesystem privileges in Electron.

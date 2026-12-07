@@ -4,6 +4,16 @@ Transformer is a local-only audio preparation tool for DJ music libraries. It ru
 
 The product principle is local-first processing: audio files must never be uploaded to a server. Conversion, validation, reporting, and audit logging are designed to run in the browser using worker-isolated WebAssembly-based FFmpeg.
 
+## Download
+
+Install the macOS desktop beta from Terminal on Apple Silicon or Intel Macs:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/lhommeduchili/transformer/main/install.sh | bash
+```
+
+The installer verifies the published SHA-256 checksum and copies `Transformer.app` to `/Applications` or `~/Applications`. If macOS blocks the self-signed beta on first launch, go to **System Settings → Privacy & Security → Open Anyway**. For manual macOS downloads and the Windows x64 installer, see [GitHub Releases](https://github.com/lhommeduchili/transformer/releases).
+
 ## Current Phase
 
 Post-Phase 11 hardening. The baseline workflow is implemented; release validation and documented gap closure remain active.

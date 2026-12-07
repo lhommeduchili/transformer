@@ -8,6 +8,7 @@ mkdir "$test_dir/bin" "$test_dir/tmp"
 export PATH="$test_dir/bin:$PATH" TMPDIR="$test_dir/tmp"
 export TRANSFORMER_INSTALL_DIR="$test_dir/Applications"
 export TEST_OS=Darwin TEST_ARCH=arm64 TEST_ROSETTA=0 TEST_CHECKSUM=valid
+export TEST_RELEASES=valid
 
 cat > "$test_dir/bin/mock" <<'MOCK'
 #!/usr/bin/env bash
@@ -24,11 +25,38 @@ case "${0##*/}" in
     url=${@: -3:1}
     output=${@: -1}
     fixture='DMG contents'
-    if [[ "$url" == */SHA256-darwin-*.txt ]]; then
+    if [[ "$url" == https://api.github.com/repos/lhommeduchili/transformer/releases\?* ]]; then
+      [[ "$TEST_RELEASES" != unavailable ]] || exit 22
+      headers=${@: -4:1}
+      printf 'HTTP/2 200\r\n' > "$headers"
+      if [[ "$TEST_RELEASES" == empty ]]; then
+        printf '[]\n' > "$output"
+      elif [[ "$TEST_RELEASES" == malformed ]]; then
+        printf '{}\n' > "$output"
+      elif [[ "$url" == *'&page=1' ]]; then
+        printf 'Link: <https://api.github.com/repos/lhommeduchili/transformer/releases?per_page=100&page=2>; rel="next"\r\n' >> "$headers"
+        cat > "$output" <<'JSON'
+[
+  {"id": 1, "tag_name": "v0.1.0-beta.1", "draft": false, "prerelease": true, "published_at": "2026-07-21T21:06:49Z"},
+  {"id": 2, "tag_name": "v1.0.0", "draft": false, "prerelease": false, "published_at": "2026-12-01T00:00:00Z"},
+  {"id": 3, "tag_name": "v1.1.0-beta.1", "draft": true, "prerelease": true, "published_at": "2026-12-02T00:00:00Z"},
+  {"id": 4, "tag_name": "v1.1.0-rc.1", "draft": false, "prerelease": true, "published_at": "2026-12-03T00:00:00Z"}
+]
+JSON
+      else
+        cat > "$output" <<'JSON'
+[
+  {"id": 5, "tag_name": "v0.1.0-beta.2", "draft": false, "prerelease": true, "published_at": "2026-08-01T00:00:00Z"},
+  {"id": 6, "tag_name": "v0.1.0-beta.3", "draft": false, "prerelease": true, "published_at": "2026-08-01T00:00:00Z"}
+]
+JSON
+      fi
+    elif [[ "$url" == */SHA256-darwin-*.txt ]]; then
       [[ "$TEST_CHECKSUM" != missing ]] || exit 22
       arch=${url##*/SHA256-darwin-}
+      release=${url%/*}
       hash=$(printf '%s' "$fixture" | shasum -a 256)
-      printf '%s  Transformer-v0.1.0-beta.1-macos-%s.dmg\n' "${hash%% *}" "${arch%.txt}" > "$output"
+      printf '%s  Transformer-%s-macos-%s.dmg\n' "${hash%% *}" "${release##*/}" "${arch%.txt}" > "$output"
     else
       [[ "$TEST_CHECKSUM" == valid ]] || fixture='changed DMG contents'
       printf '%s' "$fixture" > "$output"
@@ -51,7 +79,7 @@ done
 assert_install() {
   local arch=$1
   bash "$installer"
-  [[ "$(cat "$TRANSFORMER_INSTALL_DIR/Transformer.app/asset")" == "Transformer-v0.1.0-beta.1-macos-$arch.dmg" ]]
+  [[ "$(cat "$TRANSFORMER_INSTALL_DIR/Transformer.app/asset")" == "Transformer-v0.1.0-beta.3-macos-$arch.dmg" ]]
 }
 
 assert_failure() {
@@ -80,6 +108,12 @@ export TEST_CHECKSUM=changed
 assert_failure 'Disk image checksum mismatch'
 export TEST_CHECKSUM=missing
 assert_failure 'Could not download the published SHA-256 checksum'
+export TEST_RELEASES=empty
+assert_failure 'No published Transformer beta was found'
+export TEST_RELEASES=malformed
+assert_failure 'Could not read the GitHub releases list'
+export TEST_RELEASES=unavailable
+assert_failure 'Could not list GitHub releases'
 export TEST_OS=Linux
 assert_failure 'This command is for macOS'
 [[ ! -e "$TRANSFORMER_INSTALL_DIR/Transformer.app" ]]

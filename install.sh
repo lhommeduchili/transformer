@@ -18,10 +18,46 @@ cleanup() {
   fi
 }
 
+resolve_beta() {
+  local work_dir=$1 page=1 release_rows newest
+  shift
+  local api_url='https://api.github.com/repos/lhommeduchili/transformer/releases'
+  local headers="$work_dir/releases.headers" releases="$work_dir/releases.json"
+  local candidates="$work_dir/beta-releases.txt"
+
+  while :; do
+    curl -sS "$@" -H 'Accept: application/vnd.github+json' --dump-header "$headers" \
+      "$api_url?per_page=100&page=$page" -o "$releases" \
+      || fail 'Could not list GitHub releases. Try again or download the beta from GitHub Releases.'
+    release_rows=$(osascript -l JavaScript -e '
+      ObjC.import("Foundation");
+      function run(argv) {
+        const contents = $.NSString.stringWithContentsOfFileEncodingError(argv[0], $.NSUTF8StringEncoding, null);
+        return JSON.parse(ObjC.unwrap(contents))
+          .filter(release => release.draft === false && release.prerelease === true &&
+            /^v\d+\.\d+\.\d+-beta(\.[0-9A-Za-z-]+)*$/.test(release.tag_name) &&
+            /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(release.published_at) &&
+            Number.isSafeInteger(release.id))
+          .map(release => [release.published_at, release.id, release.tag_name].join(" "))
+          .join("\n");
+      }
+    ' "$releases") || fail 'Could not read the GitHub releases list.'
+    printf '%s\n' "$release_rows" >> "$candidates"
+    if ! grep -qi '^link:.*rel="next"' "$headers"; then
+      break
+    fi
+    page=$((page + 1))
+  done
+
+  newest=$(LC_ALL=C sort -k1,1 -k2,2n "$candidates" | awk 'END { print $3 }')
+  [[ -n "$newest" ]] || fail 'No published Transformer beta was found on GitHub.'
+  printf '%s\n' "$newest"
+}
+
 main() {
-  local release='v0.1.0-beta.1'
   local releases_url='https://github.com/lhommeduchili/transformer/releases'
-  local arch install_dir target_app filename checksum_file expected_hash actual_hash
+  local arch install_dir target_app release filename checksum_file expected_hash actual_hash
+  local -a curl_flags=(--fail --location --proto '=https' --proto-redir '=https' --tlsv1.2)
 
   [[ "$(uname -s)" == Darwin ]] || fail "This command is for macOS. Other downloads: $releases_url"
   case "$(uname -m)" in
@@ -52,10 +88,11 @@ main() {
   trap 'exit 130' INT
   trap 'exit 143' TERM
 
+  printf 'Finding the latest published Transformer beta…\n'
+  release=$(resolve_beta "$download_dir" "${curl_flags[@]}") || exit 1
   filename="Transformer-$release-macos-$arch.dmg"
   checksum_file="SHA256-darwin-$arch.txt"
   local release_url="$releases_url/download/$release"
-  local -a curl_flags=(--fail --location --proto '=https' --proto-redir '=https' --tlsv1.2)
 
   printf 'Downloading Transformer %s for macOS (%s)…\n' "$release" "$arch"
   curl -sS "${curl_flags[@]}" "$release_url/$checksum_file" -o "$download_dir/$checksum_file" \

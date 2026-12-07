@@ -6,7 +6,7 @@ The product principle is local-first processing: audio files must never be uploa
 
 ## Download
 
-Install the macOS desktop beta from Terminal on Apple Silicon or Intel Macs:
+Install the latest published macOS desktop beta from Terminal on Apple Silicon or Intel Macs:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/lhommeduchili/transformer/main/install.sh | bash

@@ -54,6 +54,41 @@ resolve_beta() {
   printf '%s\n' "$newest"
 }
 
+install_bundle() {
+  local staged_app=$1 target_app=$2 operation=install existing_id
+
+  [[ ! -L "$target_app" ]] || fail "The destination is a symbolic link: $target_app"
+  if [[ -e "$target_app" ]]; then
+    existing_id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$target_app/Contents/Info.plist" 2>/dev/null) \
+      || fail "The destination is not a Transformer app: $target_app"
+    [[ "$existing_id" == 'com.lhommeduchili.transformer' ]] || fail "The destination is not a Transformer app: $target_app"
+    if pgrep -x Transformer >/dev/null; then
+      fail 'Quit Transformer to finish any active work, then rerun the installer to upgrade it.'
+    fi
+    operation=upgrade
+  fi
+
+  # RENAME_SWAP replaces the existing bundle atomically. RENAME_EXCL protects fresh installs.
+  osascript -l JavaScript -e '
+    ObjC.bindFunction("renamex_np", ["int", ["char *", "char *", "unsigned int"]]);
+    function run(argv) {
+      const [stagedApp, targetApp, operation] = argv;
+      const renameSwap = 0x00000002;
+      const renameExclusive = 0x00000004;
+      const flags = operation === "upgrade" ? renameSwap : renameExclusive;
+      if ($.renamex_np(stagedApp, targetApp, flags) !== 0) {
+        throw new Error("Could not move the staged app into place.");
+      }
+    }
+  ' "$staged_app" "$target_app" "$operation" || fail "Could not complete the $operation at $target_app."
+
+  if [[ "$operation" == upgrade ]]; then
+    printf 'Upgraded %s\n' "$target_app"
+  else
+    printf 'Installed %s\n' "$target_app"
+  fi
+}
+
 main() {
   local releases_url='https://github.com/lhommeduchili/transformer/releases'
   local arch install_dir target_app release filename checksum_file expected_hash actual_hash
@@ -72,13 +107,15 @@ main() {
   esac
 
   install_dir=${TRANSFORMER_INSTALL_DIR:-/Applications}
-  if [[ -z "${TRANSFORMER_INSTALL_DIR:-}" && ! -w "$install_dir" ]]; then
-    install_dir="$HOME/Applications"
+  if [[ -z "${TRANSFORMER_INSTALL_DIR:-}" && ! -e "$install_dir/Transformer.app" && ! -L "$install_dir/Transformer.app" ]]; then
+    if [[ -e "$HOME/Applications/Transformer.app" || -L "$HOME/Applications/Transformer.app" || ! -w "$install_dir" ]]; then
+      install_dir="$HOME/Applications"
+    fi
   fi
   [[ "$install_dir" == /* ]] || fail 'TRANSFORMER_INSTALL_DIR must be an absolute path.'
   mkdir -p "$install_dir" || fail "Cannot create $install_dir."
+  [[ -w "$install_dir" ]] || fail "Cannot write to $install_dir."
   target_app="$install_dir/Transformer.app"
-  [[ ! -e "$target_app" && ! -L "$target_app" ]] || fail "Move the existing app at $target_app before reinstalling."
 
   download_dir=$(mktemp -d "${TMPDIR:-/tmp}/transformer-install.XXXXXXXX")
   mount_dir="$download_dir/mount"
@@ -112,13 +149,12 @@ main() {
 
   staging_dir=$(mktemp -d "$install_dir/.transformer-install.XXXXXXXX")
   ditto "$mount_dir/Transformer.app" "$staging_dir/Transformer.app" || fail 'Could not copy Transformer.app.'
+  codesign --verify --deep --strict "$staging_dir/Transformer.app" || fail 'The staged app did not pass code signature verification.'
   hdiutil detach "$mount_dir" -quiet || fail 'Could not detach the disk image.'
   mounted=no
 
-  # Move to the parent directory, so mv -n can skip a concurrently installed app.
-  mv -n "$staging_dir/Transformer.app" "$install_dir/"
-  [[ ! -e "$staging_dir/Transformer.app" ]] || fail "An app already exists at $target_app."
-  printf 'Installed %s\nOpen Transformer from Finder. If macOS blocks the beta, use System Settings > Privacy & Security > Open Anyway.\n' "$target_app"
+  install_bundle "$staging_dir/Transformer.app" "$target_app"
+  printf 'Open Transformer from Finder. If macOS blocks the beta, use System Settings > Privacy & Security > Open Anyway.\n'
 }
 
 main "$@"

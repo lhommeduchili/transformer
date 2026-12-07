@@ -9,6 +9,7 @@ export PATH="$test_dir/bin:$PATH" TMPDIR="$test_dir/tmp"
 export TRANSFORMER_INSTALL_DIR="$test_dir/Applications"
 export TEST_OS=Darwin TEST_ARCH=arm64 TEST_ROSETTA=0 TEST_CHECKSUM=valid
 export TEST_RELEASES=valid
+export TEST_SIGNATURE=valid TEST_RUNNING=no TEST_SWAP=valid
 
 cat > "$test_dir/bin/mock" <<'MOCK'
 #!/usr/bin/env bash
@@ -64,15 +65,29 @@ JSON
     ;;
   hdiutil)
     if [[ "$1" == attach ]]; then
-      mkdir "$4/Transformer.app"
+      mkdir -p "$4/Transformer.app/Contents"
       basename "$2" > "$4/Transformer.app/asset"
+      cat > "$4/Transformer.app/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+  <key>CFBundleIdentifier</key><string>com.lhommeduchili.transformer</string>
+</dict></plist>
+PLIST
     fi
     ;;
   ditto) cp -R "$1" "$2" ;;
+  codesign) [[ "$TEST_SIGNATURE" == valid ]] ;;
+  pgrep) [[ "$TEST_RUNNING" == yes ]] ;;
+  osascript)
+    if [[ "${@: -1}" == upgrade && "$TEST_SWAP" != valid ]]; then
+      exit 1
+    fi
+    exec /usr/bin/osascript "$@"
+    ;;
 esac
 MOCK
 chmod +x "$test_dir/bin/mock"
-for command in uname sysctl curl hdiutil ditto; do
+for command in uname sysctl curl hdiutil ditto codesign pgrep osascript; do
   ln -s mock "$test_dir/bin/$command"
 done
 
@@ -92,13 +107,31 @@ assert_failure() {
 }
 
 assert_install arm64
-assert_failure 'Move the existing app'
-[[ -f "$TRANSFORMER_INSTALL_DIR/Transformer.app/asset" ]]
-rm -rf "$TRANSFORMER_INSTALL_DIR/Transformer.app"
+installed_app="$TRANSFORMER_INSTALL_DIR/Transformer.app"
+printf 'previous installation\n' > "$installed_app/old-only"
 
-export TEST_ARCH=x86_64
+export TEST_SIGNATURE=invalid
+assert_failure 'The staged app did not pass code signature verification'
+export TEST_SIGNATURE=valid TEST_RUNNING=yes
+assert_failure 'Quit Transformer'
+export TEST_RUNNING=no TEST_SWAP=invalid
+assert_failure 'Could not complete the upgrade'
+export TEST_SWAP=valid TEST_CHECKSUM=changed
+assert_failure 'Disk image checksum mismatch'
+[[ -f "$installed_app/old-only" ]]
+
+export TEST_ARCH=x86_64 TEST_CHECKSUM=valid
 assert_install x64
-rm -rf "$TRANSFORMER_INSTALL_DIR/Transformer.app"
+[[ ! -e "$installed_app/old-only" ]]
+
+/usr/libexec/PlistBuddy -c 'Set CFBundleIdentifier com.example.other' "$installed_app/Contents/Info.plist"
+assert_failure 'The destination is not a Transformer app'
+[[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$installed_app/Contents/Info.plist")" == com.example.other ]]
+mv "$installed_app" "$test_dir/other.app"
+ln -s "$test_dir/other.app" "$installed_app"
+assert_failure 'The destination is a symbolic link'
+[[ -L "$installed_app" && -f "$test_dir/other.app/asset" ]]
+rm "$installed_app"
 
 export TEST_ROSETTA=1
 assert_install arm64
@@ -116,6 +149,7 @@ export TEST_RELEASES=unavailable
 assert_failure 'Could not list GitHub releases'
 export TEST_OS=Linux
 assert_failure 'This command is for macOS'
-[[ ! -e "$TRANSFORMER_INSTALL_DIR/Transformer.app" ]]
+[[ ! -e "$installed_app" ]]
+[[ -z "$(ls -A "$TRANSFORMER_INSTALL_DIR")" ]]
 [[ -z "$(ls -A "$TMPDIR")" ]]
 printf 'Installer tests passed.\n'

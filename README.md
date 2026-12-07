@@ -12,7 +12,7 @@ Install the latest published macOS desktop beta from Terminal on Apple Silicon o
 curl -fsSL https://raw.githubusercontent.com/lhommeduchili/transformer/main/install.sh | bash
 ```
 
-The installer verifies the published SHA-256 checksum and copies `Transformer.app` to `/Applications` or `~/Applications`. If macOS blocks the self-signed beta on first launch, go to **System Settings → Privacy & Security → Open Anyway**. For manual macOS downloads and the Windows x64 installer, see [GitHub Releases](https://github.com/lhommeduchili/transformer/releases).
+The installer verifies the published SHA-256 checksum and the app's code signature before installing `Transformer.app` to `/Applications` or `~/Applications`. To upgrade, quit Transformer and rerun the same command. If macOS blocks the self-signed beta on first launch, go to **System Settings → Privacy & Security → Open Anyway**. For manual macOS downloads and the Windows x64 installer, see [GitHub Releases](https://github.com/lhommeduchili/transformer/releases).
 
 ## Current Phase
 
